@@ -52,3 +52,5 @@ desktop.ini
 *.token
 secrets.*
 credentials.*
+
+_工作区/_*.txt
