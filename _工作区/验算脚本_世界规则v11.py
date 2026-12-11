@@ -108,6 +108,22 @@ for nm,hit in PROBES.items():
 if bad_tok:
     fail.append(f"[正向] 标记外数据量级数字 {bad_tok}")
 
+
+# ============ 1b. `${` 字面量 + 符号覆盖 ============
+for _m in re.finditer(r"\$\{[a-zA-Z0-9_]+\}", doc):
+    fail.append(f"[正向] 正文含未解析模板字面量 {_m.group(0)!r}")
+_sym_doc = re.search(r"### 0\.3　符号表(.*?)\n---", doc, re.S)
+if not _sym_doc: fail.append("[符号] 未找到 §0.3 符号表")
+else:
+    _tab = set(re.findall(r"(?m)^\| (\$[^|]*?) \|", doc))
+    _decl = {a.strip() for a,b,c in D.SYMBOLS}
+    if len(_tab) < len(_decl): fail.append(f"[符号] 表内 {len(_tab)} 条 < SYMBOLS {len(_decl)} 条")
+    _roman = set(re.findall(r"\{\\rm ([a-zA-Z]+)\}", doc))
+    _WHITE = {"wt","med","env","sim"}
+    _miss = sorted(_r for _r in _roman if _r not in _WHITE
+                   and not any(f"_{{\\rm {_r}}}" in s for s in _decl))
+    if _miss: fail.append(f"[符号] 正文出现但符号表缺：{_miss}")
+
 # ============ 2. 反向校验：每个键至少用一次 ============
 used = {k for k, _ in pairs}
 unused = sorted(set(K) - used)
