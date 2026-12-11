@@ -78,7 +78,7 @@ REG={}
 def reg(k,v): REG[k]=v
 
 # ---- 手工登记（198 项，一处一行，绝不自动生成）----
-reg("Phi",sci(Phi)); reg("q",nu(q,4)); reg("A",sci(A_core)); reg("R",sci(R))
+reg("Phi",sci(Phi)); reg("q",nu(q,4)); reg("A",sci(A_core)); reg("R",sci(R,5))
 reg("Rkm","1.0013\\times10^{6}"); reg("V",sci(V_pl))
 reg("patm",sci(p_atm)); reg("Matm",sci(M_atm)); reg("we",nu(w_e)); reg("Mgas",sci(M_gas))
 reg("ne0",sci(n_e0)); reg("rhoe0",sci(rho_e0)); reg("ue0",nu(u_e0)); reg("taug","915")
@@ -166,6 +166,7 @@ SYMBOLS = [
  ("$A_{\\rm face}$","晶体控制耦合面积","m²"),
  ("$r_{\\rm core}$","界面半径","m"),
  ("$R$","行星半径","m"),
+ ("$V_{\\rm pl}$","行星体积 $=\\frac{4}{3}\\pi R^3$","m³"),
  ("$d$","行星轨道距离","m"),
  ("$L_\\star$","恒星光度","W"),
  ("$g$","表面重力加速度","m/s²"),
@@ -202,6 +203,8 @@ SYMBOLS = [
  ("$u_c$","过载临界控制场","W/m²"),
  ("$I_c$","控制场强度","W/m²"),
  ("$I_{\\rm sat}$","饱和控制场强度","W/m²"),
+ ("$I_{\\rm th}$","释放阈值控制场强度","W/m²"),
+ ("$p_{\\rm atm}$","行星表面大气压","Pa"),
  ("$L_{\\rm coh}$","相干长度","m"),
  ("$\\eta_{\\rm attr}$","属性匹配效率","—"),
  ("$\\eta_{\\rm shape}$","塑形效率","—"),

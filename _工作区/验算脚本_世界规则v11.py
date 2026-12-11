@@ -123,6 +123,12 @@ else:
     _miss = sorted(_r for _r in _roman if _r not in _WHITE
                    and not any(f"_{{\\rm {_r}}}" in s for s in _decl))
     if _miss: fail.append(f"[符号] 正文出现但符号表缺：{_miss}")
+    # 1b-2 基字母+下标 逐对覆盖（只查下标白名单词，避免噪声）
+    _pairs = set(re.findall(r"([A-Za-z])_\{\\rm ([a-z]+)\}", doc))
+    _miss2 = sorted(f"{b}_{{\\rm {s}}}" for b, s in _pairs
+                    if s in _WHITE or s in _roman
+                    if not any(f"{b}_{{\\rm {s}}}" in d for d in _decl))
+    if _miss2: fail.append(f"[符号] 同下标不同基字母未定义：{_miss2}")
 
 # ============ 2. 反向校验：每个键至少用一次 ============
 used = {k for k, _ in pairs}
