@@ -399,7 +399,12 @@ v11.1 之后必须区分**世界总量**（$P_d=<<Pd>>$ W）与**单个法师**�
 doc="\n".join(P)
 left=re.findall(r"<<[a-zA-Z0-9_]+>>", doc)
 if left: raise SystemExit("LEFTOVER: "+str(sorted(set(left))))
-io.open(os.path.join(ROOT, '世界规则.md'),'w',encoding='utf-8').write(doc+"\n")
+def unmask(s):
+    """把 ⟦key⟧value⟦/⟧ 还原为 value（去掉校验标记）。"""
+    return re.sub("\u27e6[^\u27e6\u27e7]*\u27e7(.*?)\u27e6/\u27e7", r"\1", s, flags=re.S)
+clean = unmask(doc)
+io.open(os.path.join(ROOT, '世界规则.md'),'w',encoding='utf-8').write(clean+"\n")
+io.open(os.path.join(BASE, '_验证用_世界规则.md'),'w',encoding='utf-8').write(doc+"\n")
 used={k for k,_ in re.findall(r"\u27e6([a-zA-Z0-9_]+)\u27e7(.*?)\u27e6/\u27e7", doc)}
 print("lines",doc.count("\n")+1,"chars",len(doc),"markers",len(re.findall(r"\u27e6",doc)))
 print("used",len(used),"REG",len(K),"UNUSED",sorted(set(K)-used))

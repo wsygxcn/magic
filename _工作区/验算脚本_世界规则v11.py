@@ -6,9 +6,17 @@ ROOT = os.path.dirname(BASE)
 sys.path.insert(0, BASE)
 D = importlib.import_module('数据_v11'); importlib.reload(D)
 K = D.REG
-MD = os.path.join(ROOT, '世界规则.md')
-doc = io.open(MD, encoding='utf-8').read()
+MD_MARK = os.path.join(BASE, '_验证用_世界规则.md')
+MD_CLEAN = os.path.join(ROOT, '世界规则.md')
+doc = io.open(MD_MARK, encoding='utf-8').read()
+doc_clean = io.open(MD_CLEAN, encoding='utf-8').read()
 fail = []
+
+# 交付版必须等于校验版去掉标记后的文本
+def _unmask(s):
+    return re.sub("\u27e6[^\u27e6\u27e7]*\u27e7(.*?)\u27e6/\u27e7", r"\1", s, flags=re.S)
+if _unmask(doc).strip() != doc_clean.strip():
+    fail.append("[同步] 世界规则.md 与校验版去标记后的文本不一致")
 
 # ============ 1. 正向校验 ============
 O="\u27e6"; C="\u27e7"
@@ -43,7 +51,7 @@ def strip_markers(s):
         out.append(ch); i += 1
     return "".join(out)
 
-body = strip_markers(doc)
+body = strip_markers(doc)   # 扫描必须跑在带标记版上：剥掉标记后余下的才是模板文字
 
 def strip_row_numbers(t):
     """【修 bug 1】表首列若为纯数字，整列置空（逐行处理，不用正则）"""
