@@ -1,8 +1,8 @@
 {
- "total": 67,
- "active": 65,
+ "total": 68,
+ "active": 66,
  "C": 2,
- "tuple_count": 54,
+ "tuple_count": 55,
  "group_count": 11,
  "groups": {
   "(火,B4,E3,D0)": [
@@ -50,7 +50,7 @@
    "造物术"
   ]
  },
- "A": 10,
+ "A": 11,
  "B": 13,
  "unclassified": 42
 }

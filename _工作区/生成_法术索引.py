@@ -209,7 +209,8 @@ def run_check(verbose=True):
     names = [s['name'] for s in SPELLS]
     # 1 覆盖
     if len(set(names)) != len(names): errs.append('数据有重名')
-    for x in sorted(disk - set(names)): errs.append('磁盘有而数据缺: %s' % x)
+    for x in sorted(disk - set(names)):
+        errs.append('磁盘有而数据缺: %s（请运行 `python _工作区/_extract_法术.py` 重建数据）' % x)
     for x in sorted(set(names) - disk): errs.append('数据有而磁盘缺: %s' % x)
     ranks = table_rank()
     for s in SPELLS:
@@ -258,10 +259,15 @@ def run_check(verbose=True):
         if h['k'] != s['k']: errs.append('%s: 头部 k ≠ 数据' % n)
         if h['kd'] != s['k_d']: errs.append('%s: 头部 k_d ≠ 数据' % n)
         if h['diff'] != s['difficulty']: errs.append('%s: 头部难度 ≠ 数据' % n)
-        # 6 rank 来自总表
-        want = ranks.get(n) or ranks.get(ALIAS.get(n, '')) or '—'
-        if s['rank'] != want:
-            errs.append('%s: rank=%s 与总表 %s 不符' % (n, s['rank'], want))
+        # 6 rank 来源：条目 §7「判定 X」优先；否则必须与总表一致
+        m7 = re.search(r'\*\*判定\s*([ABC])', txt)
+        if m7:
+            if s['rank'] != m7.group(1):
+                errs.append('%s: rank=%s ≠ 条目 §7 判定 %s' % (n, s['rank'], m7.group(1)))
+        else:
+            want = ranks.get(n) or ranks.get(ALIAS.get(n, '')) or '—'
+            if s['rank'] != want:
+                errs.append('%s: rank=%s 与总表 %s 不符' % (n, s['rank'], want))
         # 7 power 与 §5 一致（独立以"同值出现"核验；不复用解析器）
         if pw['mode'] in ('standard', 'system'):
             vals = unit_values(sec5(txt), 'W')
