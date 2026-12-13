@@ -1,0 +1,49 @@
+{
+ "files": {
+  "README.md": {
+   "mechs": 1,
+   "spells": 2,
+   "castable": 2,
+   "cclass": 2,
+   "tuples": 1,
+   "groups": 1
+  },
+  "_decisions_法术轮.md": {
+   "spells": 1,
+   "tuples": 1,
+   "groups": 1,
+   "rank_a": 1,
+   "rank_b": 1,
+   "rank_c": 1
+  },
+  "法术体系\\_可归约性总表.md": {
+   "rank_a": 1,
+   "rank_b": 1,
+   "rank_c": 1
+  },
+  "法术分类学.md": {
+   "castable": 3,
+   "tuples": 6,
+   "groups": 3,
+   "rank_a": 1,
+   "rank_b": 1,
+   "rank_c": 1,
+   "spells": 2,
+   "mechs": 1
+  },
+  "法术术式.md": {
+   "mechs": 1,
+   "spells": 2,
+   "tuples": 1,
+   "castable": 1
+  }
+ },
+ "blocks": {
+  "法术分类学.md": [
+   "table_52"
+  ],
+  "法术索引.md": [
+   "index_stats"
+  ]
+ }
+}

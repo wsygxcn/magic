@@ -154,7 +154,7 @@ def compute_stats():
     cells = collections.Counter(tuple(s['tuple']) for s in active)
     groups = {k: [s['name'] for s in active if tuple(s['tuple']) == k] for k, v in cells.items() if v > 1}
     rank = collections.Counter(s['rank'] for s in SPELLS)
-    return dict(total=len(SPELLS), active=len(active),
+    return dict(baseline=20, total=len(SPELLS), active=len(active),
                 C=sum(1 for s in SPELLS if s['status'] == 'C-class'),
                 tuple_count=len(cells), group_count=len(groups), groups=groups,
                 A=rank['A'], B=rank['B'], unclassified=rank['—'])
@@ -165,14 +165,15 @@ def build_index_text():
     L = ['# 法术索引（机器生成，勿手改）', '',
          '> **本文件由 `_工作区/生成_法术索引.py --stats` 生成**；结构化事实来源是 `_工作区/数据_法术.py`。',
          '> 校验：`python _工作区/生成_法术索引.py --check`。', '',
-         '## 统计', '', '| 项 | 值 |', '|---|---|',
+         '## 统计', '', '<!--AUTO:BLOCK id=index_stats-->', '| 项 | 值 |', '|---|---|',
          '| 法术总数 | **%d**（可施放 %d + C 类 %d） |' % (st['total'], st['active'], st['C']),
          '| 四元组（通道,B,E,D 去重） | **%d** |' % st['tuple_count'],
          '| 同格组数 | **%d** |' % st['group_count'],
          '| A 类（真可组合） | **%d** |' % st['A'],
          '| B 类（需新术式） | **%d** |' % st['B'],
          '| C 类（本世界不能做到） | **%d** |' % st['C'],
-         '| 未做 A/B/C 判定的既有法术 | **%d** |' % st['unclassified'], '',
+         '| 未做 A/B/C 判定的既有法术 | **%d** |' % st['unclassified'],
+         '<!--/AUTO:BLOCK-->', '',
          '## 总表（%d 条）' % st['total'], '',
          '| # | 法术 | 判定 | 四元组 | 术式链 | k | E | power | 执行体 | 来源 |',
          '|---|---|---|---|---|---|---|---|---|---|']
@@ -310,6 +311,18 @@ def run_check(verbose=True):
         for key in ('total', 'active', 'tuple_count', 'group_count', 'A', 'B', 'C'):
             if j.get(key) != st[key]:
                 errs.append('统计 json %s=%s ≠ 数据 %s' % (key, j.get(key), st[key]))
+    # 11 文档计数同步检查（task-76）
+    sync = os.path.join(BASE, '_工作区', '同步_文档计数.py')
+    if os.path.exists(sync):
+        import subprocess
+        r = subprocess.run([sys.executable, '-W', 'ignore::SyntaxWarning', sync, '--check'],
+                           capture_output=True, text=True, encoding='utf-8', errors='replace')
+        if r.returncode != 0:
+            for ln in r.stdout.split('\n'):
+                if ln.strip().startswith('-'):
+                    errs.append('文档计数: ' + ln.strip()[1:].strip())
+            if not any('文档计数' in e for e in errs):
+                errs.append('文档计数检查失败（见 同步_文档计数.py --list）')
     if verbose:
         st = compute_stats()
         print('覆盖: 磁盘 %d / 数据 %d' % (len(disk), len(SPELLS)))
