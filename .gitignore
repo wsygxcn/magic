@@ -56,3 +56,8 @@ secrets.*
 credentials.*
 
 _工作区/_*.txt
+
+# ---- 会话日志导出：不入库（134 MB 导出，含完整对话上下文）----
+dsh-session-*/
+session.v*.jsonl
+
