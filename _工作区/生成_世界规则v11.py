@@ -423,7 +423,7 @@ $\eta_1=<<eta1>>$｜$\Phi=<<Phi>>$ W｜$q=<<q>>$ W/m²｜$A_{\rm core}=<<A>>$ m�
 | 15 | **L6 累积：5–7 阶 $<<mat57>>$ Gt** |
 | 16 | 七阶人均 $<<percap>>$ mg vs 黄金 $<<gold>>$ mg → **只稀 $<<rare>>$ 倍，"稀世珍品"叙事死亡** |
 | 17 | **大气总储量 = $<<arsstock>>$ 个核武库**（$M_{\rm gas}=<<Mgas>>$ kg 全部释放）；**年退激量只有 $<<arsyear>>$ 个/年**。两者之比约 $<<diff915>>$ 倍 **（= 暗态寿命 $\tau_g=<<taug>>$ 年；它本来就是「存量 ÷ 年退激量」）**，**不可混用** |
-| 18 | **年产 $<<arsenal>>$ 个核武库**；§4.10 节流为刹车：现状 $Q_{\rm gas}=`<<frac_s0>>`\,$Q_{\max}<Q_A$，全速；消耗能力下降时减速，节流区平衡最高 `<<s_hi>>`\,$Q_{\max}$（$<Q_B$）。**本层不建模"世界如何兑现"的细账** |
+| 18 | **年产 $<<arsenal>>$ 个核武库**；§4.10 节流为刹车：现状 $Q_{\rm gas}=<<frac_s0>>\,Q_{\max}<Q_A$，全速；消耗能力下降时减速，节流区平衡最高 $<<s_hi>>\,Q_{\max}$（$<Q_B$）。**本层不建模"世界如何兑现"的细账** |
 | 19 | **$P_{\rm decay}=<<Pdecay>>$ W 是持续、免费、无需晶体的魔法流**；若世界没用到，等于**每天**扔掉约 $<<perday>>$ 个核武库当量 |
 | 20 | 恒星是外生给定，未建其演化与轨道稳定性 |
 
@@ -433,7 +433,7 @@ $\eta_1=<<eta1>>$｜$\Phi=<<Phi>>$ W｜$q=<<q>>$ W/m²｜$A_{\rm core}=<<A>>$ m�
 | 24 | **气瓶库存计入 $Q_{\rm gas}$**：产业规模 `<<gasfrac>>`/y、`<<gasPfrac>>` $P_{\rm planet}$、`<<gasfrac_cry>>` 当前气体通量（示范规模）；改口径会改档位判定 |
 | 25 | **压缩气安全未建模**：1 m³=`<<TNTm3>>` t TNT（`<<tnt_kt>>` kt 级）；密度用理想气体近似（EOS 见 §9.4）；监管只给定性 |
 | 26 | **$Q^*=(1-c_{\rm sink})Q_{\max}$ 是账本恒等式**（$c_{\rm sink}=1-P_{\rm decay}/P_{\rm planet}$），不是独立预测；可做的一致性检验只有 T13 账本闭合（本身也是恒等式）与 §9.2 参数自洽；**不存在完全独立的预测性验证** |
-| 27 | **平滑律下 $Q_B$ 永远到不了**：$c=0$ 时上限 `<<s_hi>>`\,$Q_{\max}$；$Q_B$ 只由外部注入（`<<gapB>>` J，`<<gapBars>>` 武库）或开关式实现触发 |
+| 27 | **平滑律下 $Q_B$ 永远到不了**：$c=0$ 时上限 $<<s_hi>>\,Q_{\max}$；$Q_B$ 只由外部注入（`<<gapB>>` J，`<<gapBars>>` 武库）或开关式实现触发 |
 | 28 | **现状距 $Q_A$ 仅 `<<gapApct>>`**（`<<gapApp>>` pp，`<<gapA>>` J）：`<<halfpct>>` 级测量/需求波动即可翻档；"全速档"不是宽裕条件 |
 | 29 | **生态/社会后果未定量**：§0.4 三条后果为机制性描述，缺事件率/配额价格等可检验指标 |
 | 30 | **A/B 的"制度设定"没有模型**：谁定阈值、可否调整、违约如何执行，本层不建模 |
@@ -481,9 +481,26 @@ doc="\n".join(P)
 doc = doc.replace("@@SYMBOLS@@", _sym)
 left=re.findall(r"<<[a-zA-Z0-9_]+>>", doc)
 if left: raise SystemExit("LEFTOVER: "+str(sorted(set(left))))
+def fix_code_math(s):
+    """把只含 LaTeX（含反斜杠）的代码段转成 $...$；若该段本来就在 $...$ 内，只剥反引号。"""
+    out = []
+    for ln in s.split('\n'):
+        def repl(m, ln=ln):
+            inner = m.group(1)
+            pref = ln[:m.start()]
+            n = len(re.findall(r'(?<!\\)\$', pref))
+            if n % 2 == 1:
+                return inner          # 已在数学环境内：即使是纯数字也剥反引号
+            if '\\' not in inner:
+                return m.group(0)     # 数学外、无反斜杠：保留代码段（如 `v11.1`）
+            return '$' + inner + '$'
+        out.append(re.sub(r'`([^`\r\n]*)`', repl, ln))
+    return '\n'.join(out)
+
 def unmask(s):
     """把 ⟦key⟧value⟦/⟧ 还原为 value（去掉校验标记）。"""
     return re.sub("\u27e6[^\u27e6\u27e7]*\u27e7(.*?)\u27e6/\u27e7", r"\1", s, flags=re.S)
+doc = fix_code_math(doc)
 clean = unmask(doc)
 io.open(os.path.join(ROOT, '世界规则.md'),'w',encoding='utf-8').write(clean+"\n")
 io.open(os.path.join(BASE, '_验证用_世界规则.md'),'w',encoding='utf-8').write(doc+"\n")

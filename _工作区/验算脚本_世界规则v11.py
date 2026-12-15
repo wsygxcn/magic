@@ -242,6 +242,18 @@ def t16_doc(t):
     def s_fix(c): return (qB - c*(qB-qA))/(1+qB-qA)
     return abs(s_fix(0.4) - 0.52308) < 1e-3
 
+def tex_issues(t):
+    """R4 渲染检查：代码段含 LaTeX、每行 $ 不配对。返回 (bad_code, bad_dollar)。"""
+    bad_code, bad_dollar = [], []
+    for i, ln in enumerate(t.split('\n'), 1):
+        for m in re.finditer(r'`([^`\r\n]*)`', ln):
+            if '\\' in m.group(1):
+                bad_code.append((i, m.group(0)[:60]))
+        d = len(re.findall(r'(?<!\\)\$', ln))
+        if d % 2 == 1:
+            bad_dollar.append((i, ln.strip()[:110]))
+    return bad_code, bad_dollar
+
 DOC_CALLS = {}
 
 TRUE=[]
@@ -380,6 +392,26 @@ for nm, b, pp, mn, vv in TRUE2:
     print(f"{nm:34s} {str(b):>5s} {str(pp):>6s} {str(mn):>6s} {'YES' if vv else 'NO':>4s}")
     if vv: n2 += 1
     else: fail.append(f"[真检验] {nm} 无效（扰动后仍 PASS 或基准 False）")
+
+# ============ 3c. 渲染检查（R4）：代码段 LaTeX=0、$ 配对；注入必须检出 ============
+_code_bad, _dollar_bad = tex_issues(doc_clean)
+print("\n=== 渲染检查（世界规则.md）===")
+print(f"  代码段含LaTeX：{len(_code_bad)} 处" + ("" if not _code_bad else f" 例：{_code_bad[:5]}"))
+print(f"  $ 不配对行：{len(_dollar_bad)} 行" + ("" if not _dollar_bad else f" 例：{_dollar_bad[:5]}"))
+if _code_bad: fail.append(f"[渲染] 代码段含LaTeX {len(_code_bad)} 处（例 {_code_bad[:5]}）")
+if _dollar_bad: fail.append(f"[渲染] $ 不配对 {len(_dollar_bad)} 行（例 {_dollar_bad[:5]}）")
+
+# 注入：故意留一个 `\times` 代码段 → 必须检出
+_inj_code = doc_clean.replace('**取整**', '`\\times`**取整**', 1)
+_det_code = (_inj_code != doc_clean and len(tex_issues(_inj_code)[0]) > 0)
+print(f"  注入 `\\times` 代码段：{'FAIL(✅检出)' if _det_code else 'PASS(❌未检出)'}")
+if not _det_code: fail.append("[注入] 代码段 LaTeX 未被检出")
+
+# 注入：故意多一个 $ → 必须检出
+_inj_dollar = doc_clean.replace('## 9　未定项', '$## 9　未定项', 1)
+_det_dollar = (_inj_dollar != doc_clean and len(tex_issues(_inj_dollar)[1]) > 0)
+print(f"  注入多余 $：{'FAIL(✅检出)' if _det_dollar else 'PASS(❌未检出)'}")
+if not _det_dollar: fail.append("[注入] $ 不配对未被检出")
 
 # ============ 4. 注入故障：v8 的重复计账 ============
 print("\n=== 注入-检出（v8 重复计账错误：m_destroy 含 P_decay/c²）===")
