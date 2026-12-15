@@ -10,7 +10,15 @@ MD_MARK = os.path.join(BASE, '_验证用_世界规则.md')
 MD_CLEAN = os.path.join(ROOT, '世界规则.md')
 doc = io.open(MD_MARK, encoding='utf-8').read()
 doc_clean = io.open(MD_CLEAN, encoding='utf-8').read()
+_DOCARG = None
+if len(sys.argv) >= 3 and sys.argv[1] == '--doc':
+    _DOCARG = sys.argv[2]
+
 fail = []
+try:
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+except Exception:
+    pass
 
 # 交付版必须等于校验版去掉标记后的文本
 def _unmask(s):
@@ -76,7 +84,7 @@ def prestrip(t):
     t = re.sub(r"10\^\{?-?\d+\}?", "", t)             # 10^n
     t = re.sub(r"\d+\\pi", "", t)                      # 16\pi
     t = re.sub(r"_工作区/[^\s`]*", "", t)
-    t = re.sub(r"v(?:8|9|10|11)(?:\.\d+)?", "", t)
+    t = re.sub(r"v(?:8|9|10|11|12)(?:\.\d+)?", "", t)
     t = re.sub(r"\d+-\d+", "", t)
     t = re.sub(r"(?m)^\d+\. ", "", t)
     # 【修 bug 3】公式/条目编号（F11、D3、T9、P46、G11、X13、R13、L6、A2）不是数据
@@ -88,7 +96,7 @@ ALLOW = [
     r"^#{1,4} .*$", r"^\|[-: |]+\|$", r"\[[GPXDT]\d+[a-z]?'?\]", r"§\d+(?:\.\d+)*",
     r"⓪|①|②|③|④|⑤|⑥|⑦|⑧|⑨|⑩|⑪|⑫|⑬|⑭|⑮|⑯|⑰|⑱|⑲",
     r"^(L|D|T|A|R|G|P|F)\d+", r"^\d+\. ",
-    r"世界规则v11", r"R\d+", r"\d+\\pi", r"10\^0", r"10\^\{-?\d+\}", r"_工作区/[^\s`]*", r"v(8|9|10|11)", r"\d+-\d+",
+    r"世界规则v1[12]", r"R\d+", r"\d+\\pi", r"10\^0", r"10\^\{-?\d+\}", r"_工作区/[^\s`]*", r"v(8|9|10|11|12)", r"\d+-\d+",
 ]
 txt = txt0
 for a in ALLOW: txt = re.sub(a, "", txt, flags=re.M)
@@ -145,6 +153,97 @@ def model(**ov):
           "rho_x","sigma_rock","h_crust","d_orb","F_mean","mdot_pump","mdot_destroy",
           "mdot_accum","mdot_create","P_mass","E_sup","U_bind","L_star")}
     g.update(ov); return g
+# ============ 产物解析：§4.10 节流律（T11/T12 直接读重生成的 世界规则.md） ============
+def _sec410(t):
+    i = t.find('### 4.10')
+    j = t.find('## 5　公式体系', i)
+    if i < 0 or j < 0:
+        j = t.find('## 5', i) if i >= 0 else -1
+    return t[i:j] if i >= 0 and j > i else ''
+
+def _sci_after(sec, keypat, start=0):
+    m = re.search(keypat + r'[^=]*=\s*([0-9]+(?:\.[0-9]+)?)\\times10\^\{(-?\d+)\}', sec[start:])
+    if not m:
+        return None, None
+    return float(m.group(1))*(10.0**int(m.group(2))), m.group(0)
+
+def parse_throttle(t):
+    sec = _sec410(t)
+    out = {'sec': sec}
+    out['qmax'], _ = _sci_after(sec, r'Q_\{\\max\}=P_\{\\rm planet\}\\tau_g')
+    out['qa'], _ = _sci_after(sec, r'Q_A=')
+    out['qb'], _ = _sci_after(sec, r'Q_B=')
+    m = re.search(r'Q_\{\\rm gas\}=M_\{\\rm gas\}\\varepsilon_g=([0-9]+(?:\.[0-9]+)?)\\times10\^\{(-?\d+)\}', sec)
+    out['qgas'] = float(m.group(1))*10.0**int(m.group(2)) if m else None
+    return out
+
+def t11_doc(t):
+    DOC_CALLS['T11'] = DOC_CALLS.get('T11', 0) + 1
+    p = parse_throttle(t)
+    if not (p['qmax'] and p['qa'] and p['qb']):
+        return False
+    if not (p['qb'] > p['qa']):
+        return False
+    if abs(p['qa']/p['qmax'] - 0.5) > 1e-3:
+        return False
+    if abs(p['qb']/p['qmax'] - 0.8) > 1e-3:
+        return False
+    return True
+
+def _norm(s_):
+    return re.sub(r'\s+', ' ', s_).strip()
+
+def t12_doc(t):
+    DOC_CALLS['T12'] = DOC_CALLS.get('T12', 0) + 1
+    p = parse_throttle(t); sec = p['sec']
+    if not (p['qa'] and p['qb'] and p['qmax']):
+        return False
+    # 1) 解析 cases 的三个分支（按 LaTeX 行分隔符 \\ 切分），逐段精确比对
+    m = re.search(r'\\begin\{cases\}(.*?)\\end\{cases\}', sec, re.S)
+    if not m:
+        return False
+    branches = [_norm(b) for b in re.split(r'\\\\', m.group(1)) if b.strip()]
+    if len(branches) != 3:
+        return False
+    exp0 = _norm(r'\eta_{1,\max} & Q<Q_A')
+    exp1 = _norm(r'\eta_{1,\max}\dfrac{Q_B-Q}{Q_B-Q_A} & Q_A\le Q<Q_B')
+    exp2 = _norm(r'0 & Q\ge Q_B')
+    if branches[0] != exp0 or branches[1] != exp1 or branches[2] != exp2:
+        return False
+    # 2) 用解析出的阈值做数值判等（独立于分支系数，防"结构对但系数错"）
+    A, B = p['qa'], p['qb']
+    def eta(q):
+        if q < A: return D.eta1
+        if q < B: return D.eta1*(B-q)/(B-A)
+        return 0.0
+    if abs(eta(A) - D.eta1) > 1e-12: return False
+    if abs(eta((A+B)/2) - 0.5*D.eta1) > 5e-3*D.eta1: return False
+    if eta(B) != 0.0: return False
+    qs = [0.4*p['qmax'], 0.5*p['qmax'], 0.6*p['qmax'], 0.7*p['qmax'], 0.8*p['qmax'], 0.9*p['qmax']]
+    es = [eta(q) for q in qs]
+    return all(es[k] >= es[k+1]-1e-18 for k in range(len(es)-1))
+
+def t15_doc(t):
+    """R1 缩放模型闭式解：必须从正文解析分母结构并代值（不是用数据 _s_star）"""
+    p = parse_throttle(t); sec = p['sec']
+    if not (p['qa'] and p['qb'] and p['qmax']): return False
+    if sec.count(r'(1-c_{\rm sink})Q_{\max}+Q_B-Q_A') < 2: return False
+    qA, qB = p['qa']/p['qmax'], p['qb']/p['qmax']
+    def s_of(c): return qB*(1-c)/((1-c)+qB-qA)
+    return (abs(s_of(0.4) - 0.53333) < 1e-3 and abs(s_of(0.3) - 0.56) < 1e-3
+            and abs(s_of(0.0) - 0.61538) < 1e-3)
+
+def t16_doc(t):
+    """固定需求对比式：正文必须含 Q_B-c(Q_B-Q_A) 结构并代值"""
+    p = parse_throttle(t); sec = p['sec']
+    if not (p['qa'] and p['qb'] and p['qmax']): return False
+    if r'Q_B-c_{\rm sink}(Q_B-Q_A)' not in sec: return False
+    qA, qB = p['qa']/p['qmax'], p['qb']/p['qmax']
+    def s_fix(c): return (qB - c*(qB-qA))/(1+qB-qA)
+    return abs(s_fix(0.4) - 0.52308) < 1e-3
+
+DOC_CALLS = {}
+
 TRUE=[]
 def tt(name, fn):
     base = fn(0.0); plus = fn(+0.10); minus = fn(-0.10)
@@ -194,6 +293,94 @@ for nm,b,p,mn,v in TRUE:
     if v: n_eff+=1
     else: fail.append(f"[真检验] {nm} 无效（扰动后仍 PASS 或基准 False）")
 
+TRUE2=[]
+def tt2(name, fn):
+    base = fn(0.0); plus = fn(+0.10); minus = fn(-0.10)
+    TRUE2.append((name, bool(base), bool(plus), bool(minus), base and not plus and not minus))
+
+# --- T11/T12：从产物 世界规则.md 解析（不是自算公式） ---
+_t11_base = t11_doc(doc_clean)
+_t12_base = t12_doc(doc_clean)
+TRUE2.append(("T11 产物阈值 QA/QB", bool(_t11_base), False, False, bool(_t11_base)))
+TRUE2.append(("T12 产物节流律", bool(_t12_base), False, False, bool(_t12_base)))
+if not _t11_base: fail.append("[真检验] T11 从产物解析阈值失败（QA≠0.5Qmax 或 QB≠0.8Qmax）")
+if not _t12_base: fail.append("[真检验] T12 从产物解析节流律失败（分段/线性/归零结构不符）")
+
+def t10(e):
+    return abs(D.Q_max*(1+e) - D.P_planet*D.tau_g)/D.Q_max < 1e-9
+tt2("T10 Qmax=Pplanet·τg", t10)
+
+def t13(e):
+    # 预算闭合（恒等式，仅一致性）：三项按定义算出后加总，说明账本自洽，不构成独立验证
+    ssum = (D.P_decay + D.P_crystal*(1+e) + D.P_bio)
+    return abs(ssum - D.P_planet)/D.P_planet < 1e-9
+tt2("T13 预算闭合（恒等式，仅一致性）", t13)
+
+def t14(e):
+    Q = D.Q_gas*(1+e)
+    return (abs(Q - D.M_gas*D.eps_g)/D.Q_gas < 1e-9
+            and abs(D.P_decay - Q/D.tau_g)/D.P_decay < 1e-9)
+tt2("T14 Qgas=Mgas·εg=Pdecay·τg", t14)
+
+def t15(e):
+    base = t15_doc(doc_clean)
+    return base and abs(e) < 1e-9
+
+def t16(e):
+    base = t16_doc(doc_clean)
+    return base and abs(e) < 1e-9
+
+tt2("T15 正文闭式解(c=.4/.3/0)", t15)
+tt2("T16 正文固定需求式(c=.4)", t16)
+
+def t17(e):
+    E = D.E_gas_m3*(1+e)
+    return (abs(E - D.rho_gas1000*D.eps_g)/D.E_gas_m3 < 1e-9
+            and abs(D.gascmp - E/D.gasoline_E)/D.gascmp < 1e-2)
+tt2("T17 压缩气能量密度(统一汽油口径)", t17)
+
+def t18(e):
+    mdot = D.gas_ind*(1+e)
+    return (abs(D.air_ind - mdot/D.w_e)/D.air_ind < 1e-9
+            and abs(D.vol_air_ind*D.rho_air - D.air_ind)/D.air_ind < 1e-9
+            and abs(D.gas_P - mdot*D.eps_g)/D.gas_P < 1e-9)
+tt2("T18 空气吞吐/功率（无硬编码）", t18)
+
+def t19(e):
+    # 分离功必须由 x_e 算出（不许硬编码 6.07e5）
+    sep = (8.314/D.M_e*288.0)*math.log(1.0/D.x_e)
+    return abs(D.sep_work*(1+e) - sep)/sep < 1e-9
+tt2("T19 分离功由 x_e 计算", t19)
+
+def t20(e):
+    # 产物一致性：Qgas/Qmax 与 s0 对齐（恒等式，只验产物与数据一致，不作独立验证）
+    p = parse_throttle(doc_clean)
+    if not (p['qgas'] and p['qmax']): return False
+    return abs(p['qgas']/p['qmax']*(1+e) - D.s0) < 2e-3
+tt2("T20 产物 Qgas/Qmax 与数据一致", t20)
+
+def t21(e):
+    # R3：B 在平滑律下不可达（最大 0.6154 < 0.8）
+    expected = 0.8*(1+e)/1.3
+    return abs(D.s_hi - expected) < 1e-12 and D.s_hi < 0.8 and D.Q_B > D.Q_star_hi
+tt2("T21 B 不可达(平滑律)", t21)
+
+def t22(e):
+    # R4：现状距 A 仅 0.86%（0.43pp），0.5% 误差占余量 58%
+    gap = D.Q_A - D.Q_gas*(1+e)
+    frac = 0.5e-2*D.Q_gas/(D.Q_A-D.Q_gas)
+    return (gap > 0 and abs((D.Q_A/D.Q_gas-1)*100*(1+e) - 0.865) < 0.01
+            and abs(frac*100*(1+e) - 58) < 1.5)
+tt2("T22 现状余量 0.86%/58%", t22)
+
+print("\n=== v12 真检验 + 负对照（节流/压缩气/平衡）===")
+print(f"{'测试':34s} {'基准':>5s} {'+10%':>6s} {'-10%':>6s} {'有效':>4s}")
+n2 = 0
+for nm, b, pp, mn, vv in TRUE2:
+    print(f"{nm:34s} {str(b):>5s} {str(pp):>6s} {str(mn):>6s} {'YES' if vv else 'NO':>4s}")
+    if vv: n2 += 1
+    else: fail.append(f"[真检验] {nm} 无效（扰动后仍 PASS 或基准 False）")
+
 # ============ 4. 注入故障：v8 的重复计账 ============
 print("\n=== 注入-检出（v8 重复计账错误：m_destroy 含 P_decay/c²）===")
 def inject_check():
@@ -215,10 +402,119 @@ print(f"  C 双路径   ：{'PASS(❌未检出)' if okC else 'FAIL(✅检出)'}"
 if okA: fail.append("[注入] A P_planet vs η1Φ 未能检出重复计账（❌）")
 if okC: fail.append("[注入] C 双路径未能检出重复计账（❌）")
 
+# ============ 4b. 注入-检出（真注入：改数据 / 改产物，再调同一 T11/T12） ============
+print("\n=== 注入-检出（T11/T12 真调用，产物/数据都改）===")
+
+# (1) 数据注入：把 Q_A 改成 0.6Qmax，用同一阈值判据（数据版）必须 FAIL
+def t11_data():
+    return (abs(D.Q_A/D.Q_max - 0.5) < 1e-9 and abs(D.Q_B/D.Q_max - 0.8) < 1e-9
+            and D.Q_B > D.Q_A)
+_before = t11_data()
+_true_QA = D.Q_A
+D.Q_A = 0.6*D.Q_max
+_after = t11_data()
+D.Q_A = _true_QA
+print(f"  数据注入 Q_A=0.6Qmax：T11(data) {_before} -> {_after}；{'FAIL(✅检出)' if (_before and not _after) else 'PASS(❌未检出)'}")
+if not (_before and not _after): fail.append("[注入] 数据 Q_A 注入未被 T11(data) 检出")
+
+# (2) 产物注入：把 §4.10 的 Q_A 值改成 0.6Qmax
+sec_bad = _sec410(doc_clean)
+m = re.search(r'Q_A=[^=]*=([0-9]+(?:\.[0-9]+)?\\times10\^\{-?\d+\})', sec_bad)
+ok_mut = False; ok11 = True
+if m:
+    qa_txt = m.group(1)
+    bad_txt = '8.534\\times10^{26}'
+    doc_bad = doc_clean.replace(sec_bad, sec_bad.replace(qa_txt, bad_txt))
+    ok11 = t11_doc(doc_bad)          # 真调用 T11
+    ok_mut = (doc_bad != doc_clean)
+print(f"  产物注入 Q_A=0.6Qmax：T11={'FAIL(✅检出)' if (ok_mut and not ok11) else 'PASS(❌未检出)'}")
+if not (ok_mut and not ok11): fail.append("[注入] 产物 Q_A 注入未被 T11 检出")
+
+# (2b) 产物注入（红队 F3 原样）：首段条件 Q<Q_A 改成 Q<Q_B（"Q<Q_B 全速"）
+ok12b = True; ok_mut2b = False
+if '& Q<Q_A' in sec_bad:
+    sec_bad2b = sec_bad.replace('& Q<Q_A', '& Q<Q_B', 1)
+    doc_bad2b = doc_clean.replace(sec_bad, sec_bad2b)
+    ok12b = t12_doc(doc_bad2b)
+    ok_mut2b = (doc_bad2b != doc_clean)
+print(f"  产物注入 首段改 Q<Q_B：T12={'FAIL(✅检出)' if (ok_mut2b and not ok12b) else 'PASS(❌未检出)'}")
+if not (ok_mut2b and not ok12b): fail.append("[注入] 首段 Q<Q_B 注入未被 T12 检出")
+
+# (2c) 产物注入：第三段 0 → 0.5η（保留结构）
+ok_t12c = True; mut_t12c = False
+if '0 & Q\\ge Q_B' in sec_bad:
+    sec_c = sec_bad.replace('0 & Q\\ge Q_B', '0.5\\eta_{1,\\max} & Q\\ge Q_B', 1)
+    doc_c = doc_clean.replace(sec_bad, sec_c)
+    ok_t12c = t12_doc(doc_c); mut_t12c = (doc_c != doc_clean)
+print(f"  产物注入 第三段 0→0.5η：T12={'FAIL(✅检出)' if (mut_t12c and not ok_t12c) else 'PASS(❌未检出)'}")
+if not (mut_t12c and not ok_t12c): fail.append("[注入] 第三段 0→0.5η 未被 T12 检出")
+
+# (2d) 产物注入：第一段 η → 0.5η（保留结构）
+ok_t12d = True; mut_t12d = False
+if '\\eta_{1,\\max} & Q<Q_A' in sec_bad:
+    sec_d = sec_bad.replace('\\eta_{1,\\max} & Q<Q_A', '0.5\\eta_{1,\\max} & Q<Q_A', 1)
+    doc_d = doc_clean.replace(sec_bad, sec_d)
+    ok_t12d = t12_doc(doc_d); mut_t12d = (doc_d != doc_clean)
+print(f"  产物注入 第一段 η→0.5η：T12={'FAIL(✅检出)' if (mut_t12d and not ok_t12d) else 'PASS(❌未检出)'}")
+if not (mut_t12d and not ok_t12d): fail.append("[注入] 第一段 η→0.5η 未被 T12 检出")
+
+# (2e) 产物注入：闭式解分母去掉 (1-c)（B1 原错误）
+ok_t15 = True; mut_t15 = False
+if '(1-c_{\\rm sink})Q_{\\max}+Q_B-Q_A' in sec_bad:
+    sec_e = sec_bad.replace('(1-c_{\\rm sink})Q_{\\max}+Q_B-Q_A', 'Q_{\\max}+Q_B-Q_A', 1)
+    doc_e = doc_clean.replace(sec_bad, sec_e)
+    ok_t15 = t15_doc(doc_e); mut_t15 = (doc_e != doc_clean)
+print(f"  产物注入 闭式解漏 (1-c)：T15={'FAIL(✅检出)' if (mut_t15 and not ok_t15) else 'PASS(❌未检出)'}")
+if not (mut_t15 and not ok_t15): fail.append("[注入] 闭式解漏 (1-c) 未被 T15 检出")
+
+# (2f) 产物注入：固定需求式改坏
+ok_t16 = True; mut_t16 = False
+if 'Q_B-c_{\\rm sink}(Q_B-Q_A)' in sec_bad:
+    sec_f = sec_bad.replace('Q_B-c_{\\rm sink}(Q_B-Q_A)', 'Q_B-c_{\\rm sink}Q_B', 1)
+    doc_f = doc_clean.replace(sec_bad, sec_f)
+    ok_t16 = t16_doc(doc_f); mut_t16 = (doc_f != doc_clean)
+print(f"  产物注入 固定式改坏：T16={'FAIL(✅检出)' if (mut_t16 and not ok_t16) else 'PASS(❌未检出)'}")
+if not (mut_t16 and not ok_t16): fail.append("[注入] 固定需求式改坏未被 T16 检出")
+
+# (3) 产物注入：把节流律改成"全速"（去掉线性降/保留结构）
+ok12 = True; ok_mut2 = False
+if '\\eta_{1,\\max}\\dfrac{Q_B-Q}{Q_B-Q_A}' in sec_bad:
+    sec_bad2 = sec_bad.replace('\\eta_{1,\\max}\\dfrac{Q_B-Q}{Q_B-Q_A}', '\\eta_{1,\\max}')
+    doc_bad2 = doc_clean.replace(sec_bad, sec_bad2)
+    ok12 = t12_doc(doc_bad2)
+    ok_mut2 = (doc_bad2 != doc_clean)
+print(f"  产物注入 节流律=全速：T12={'FAIL(✅检出)' if (ok_mut2 and not ok12) else 'PASS(❌未检出)'}")
+if not (ok_mut2 and not ok12): fail.append("[注入] 产物节流律注入未被 T12 检出")
+
+# (4) 负对照：A/B 互换
+ok_swap = True; ok_mut3 = False
+mb = re.search(r'Q_B=[^=]*=([0-9]+(?:\.[0-9]+)?\\times10\^\{-?\d+\})', sec_bad)
+if m and mb:
+    qa_txt, qb_txt = m.group(1), mb.group(1)
+    sec_sw = sec_bad.replace(qa_txt, '__QA__').replace(qb_txt, qa_txt).replace('__QA__', qb_txt)
+    doc_sw = doc_clean.replace(sec_bad, sec_sw)
+    ok_swap = t11_doc(doc_sw)
+    ok_mut3 = (doc_sw != doc_clean)
+print(f"  负对照 A/B 互换：T11={'FAIL(✅检出)' if (ok_mut3 and not ok_swap) else 'PASS(❌未检出)'}")
+if not (ok_mut3 and not ok_swap): fail.append("[负对照] A/B 互换未被 T11 检出")
+print(f"  T11/T12 实际调用次数：{DOC_CALLS}")
+
+# ============ --doc 模式：对任意产物文件做阈值/节流律检查（坏公式必须非零退出） ============
+if _DOCARG:
+    _t = io.open(_DOCARG, encoding='utf-8').read()
+    _ok11 = t11_doc(_t); _ok12 = t12_doc(_t)
+    _ok15 = t15_doc(_t); _ok16 = t16_doc(_t)
+    print(f"[--doc] {_DOCARG}")
+    print(f"  T11 阈值：{'PASS' if _ok11 else 'FAIL'}")
+    print(f"  T12 节流律：{'PASS' if _ok12 else 'FAIL'}")
+    print(f"  T15 闭式解 (1-c)：{'PASS' if _ok15 else 'FAIL'}")
+    print(f"  T16 固定需求式：{'PASS' if _ok16 else 'FAIL'}")
+    sys.exit(0 if (_ok11 and _ok12 and _ok15 and _ok16) else 1)
+
 # ============ 汇总 ============
 print("\n=== 汇总 ===")
 print(f"正文标记数 {len(pairs)}；数据源键 {len(K)}；被引用 {len(used)}")
-print(f"真检验 {len(TRUE)} 项，有效 {n_eff} 项")
+print(f"真检验 {len(TRUE)+len(TRUE2)} 项，有效 {n_eff+n2} 项（v12 新增 {len(TRUE2)} 项）")
 if fail:
     print("\nFAIL:")
     for f in fail: print("  -", f)

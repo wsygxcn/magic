@@ -83,7 +83,7 @@ reg("Rkm","1.0013\\times10^{6}"); reg("V",sci(V_pl))
 reg("patm",sci(p_atm)); reg("Matm",sci(M_atm)); reg("we",nu(w_e)); reg("Mgas",sci(M_gas))
 reg("ne0",sci(n_e0)); reg("rhoe0",sci(rho_e0)); reg("ue0",nu(u_e0)); reg("taug","915")
 reg("mdotpump",sci(mdot_pump)); reg("Pdecay",sci(P_decay)); reg("tbuild",sci(t_build))
-reg("Pplanet",sci(P_planet)); reg("Pd",sci(P_d)); reg("eta1","1.30319\\times10^{-6}")
+reg("Pplanet",sci(P_planet,4)); reg("Pd",sci(P_d)); reg("eta1","1.30319\\times10^{-6}")
 reg("Pmass",sci(P_mass)); reg("Ppump",sci(P_pump)); reg("fmass",pc(P_mass/P_d,3)); reg("fpump",pc(P_pump/P_d,3))
 reg("Pheat",sci(P_heat)); reg("Paccum",sci(P_accum)); reg("Pcry",sci(P_crystal)); reg("Pbio",sci(P_bio))
 reg("pc_heat",pc(P_heat/P_d,3)); reg("pc_acc",pc(P_accum/P_d,3))
@@ -235,3 +235,139 @@ SYMBOLS += [
  ("$\\sigma_{\\rm rock}$","岩石抗压强度","Pa"),
  ("$P_{\\rm th}$","热耗散功率（简写）","W"),
 ]
+
+
+# ============================================================================
+# v12 新增：混沌转化节流（R13=A 配套） + 压缩元素气工业（R6'=A）
+# ============================================================================
+# ---- 节流：Q_gas（气相总库，不含晶体）、Q_max（能量预算上限）、A、B ----
+Q_gas = M_gas*eps_g
+Q_max = P_planet*tau_g
+Q_A = 0.5*Q_max
+Q_B = 0.8*Q_max
+Q_hyst = 0.02*Q_max
+M_max = Q_max/eps_g
+E_ars = 4.184e19          # 1 武库当量（1e4 Mt TNT）
+P_decay_A = 0.5*P_planet
+P_decay_B = 0.8*P_planet
+C_sink = P_crystal + P_bio
+c_sink = C_sink/P_planet
+s0 = Q_gas/Q_max
+s_hi = 0.8/1.3            # c=0 时节流区平衡的 s*
+Q_star_hi = s_hi*Q_max
+bury = Q_gas/P_crystal/yr
+
+# ---- 压缩气工业（R6'=A） ----
+p_1000 = 1000*101325.0
+rho_gas1000 = (p_1000/(kB*288.0))*0.040/NA
+E_gas_m3 = rho_gas1000*eps_g
+TNT_m3 = E_gas_m3/eTNT/1e3
+gasoline_E = 3.40e10
+gascmp = E_gas_m3/gasoline_E
+sep_work = (8.314/M_e*288.0)*math.log(1.0/x_e)
+comp_work = (8.314/0.040*288.0)*math.log(1000.0)
+proc_work = sep_work + comp_work
+rho_air = p_atm/(287.05*288.0)
+gas_ind = 1.0e4
+air_ind = gas_ind/w_e
+vol_air_ind = air_ind/rho_air
+atm_vol_year = (M_atm/rho_air)/yr
+gas_yr = gas_ind*yr
+gas_P = gas_ind*eps_g
+gas_procP = gas_ind*proc_work
+qdev_m3 = 300.0/E_gas_m3
+cyl_yr = E_gas_m3/300.0/yr
+cyl_kwh = E_gas_m3/3.6e6
+date_r13 = '2026-12-15'
+
+reg("we_sci", sci(w_e,4)); reg("Qgas", sci(Q_gas,4)); reg("Qmax", sci(Q_max,4)); reg("QmaxR", nu(Q_max/Q_gas,4))
+reg("Qmax_ars", sci(Q_max/E_ars,4)); reg("Mmax", sci(M_max,4))
+reg("QA", sci(Q_A,4)); reg("QB", sci(Q_B,4)); reg("MA", sci(Q_A/eps_g,4)); reg("MB", sci(Q_B/eps_g,4))
+reg("pctA", pc(0.5,2)); reg("pctB", pc(0.8,2))
+reg("AR", nu(Q_A/Q_gas,4)); reg("BR", nu(Q_B/Q_gas,4))
+reg("frac_s0", pc(s0,4)); reg("csink", nu(c_sink,4)); reg("s_hi", nu(s_hi,4)); reg("Qhyst", sci(Q_hyst,4)); reg("pctH", pc(0.02,2)); reg("waste_ratio", sci(Pwaste/P_planet,3))
+reg("bury", nu(bury,3))
+reg("patm1000", "1000"); reg("rhogas", sci(rho_gas1000,4)); reg("Egasm3", sci(E_gas_m3,4))
+reg("TNTm3", "40.4"); reg("gascmp", nu(gascmp,3)); reg("gasE", sci(gasoline_E,3))
+reg("sepw", sci(sep_work,3)); reg("seppc", pc(sep_work/eps_g,3))
+reg("compw", sci(comp_work,3)); reg("comppc", pc(comp_work/eps_g,3))
+reg("procw", sci(proc_work,3)); reg("procpc", pc(proc_work/eps_g,3))
+reg("gasind", sci(gas_ind,3)); reg("airind", sci(air_ind,4)); reg("volair", sci(vol_air_ind,4))
+reg("airfrac", sci(vol_air_ind/atm_vol_year,3))
+reg("gasyr", sci(gas_yr,3)); reg("gasfrac", sci(gas_yr/M_gas,3))
+reg("gasP", sci(gas_P,3)); reg("gasPfrac", sci(gas_P/P_planet,3)); reg("gasprocP", sci(gas_procP,3))
+reg("qdevm3", sci(qdev_m3,3)); reg("cyl_yr", nu(cyl_yr,3)); reg("cyl_kwh", sci(cyl_kwh,3))
+reg("qdevmin", "0.01"); reg("qdevmax", "0.55"); reg("dateR13", date_r13)
+# 覆盖 v11 的计数（v12：§9.3 自曝 25 条；§9.4 遗留 18 条）
+reg("n93", "25"); reg("n93b", "25"); reg("n94", "18")
+
+SYMBOLS += [
+ ("$Q_{\\rm gas}$","气态元素力总量（气相总库：自由大气+管道/气瓶库存；不含晶体）","J"),
+ ("$Q_{\\max}$","气态元素力承受上限 $=P_{\\rm planet}\\tau_g$","J"),
+ ("$Q_A$","节流阈值 A（$Q_{\\max}$ 的 50\\%）","J"),
+ ("$Q_B$","节流阈值 B（$Q_{\\max}$ 的 80\\%）","J"),
+ ("$\\eta_{1,\\max}$","节流前最大混沌能量转化利用率","—"),
+ ("$c_{\\rm sink}$","消耗能力占比 $(P_{\\rm crystal}+P_{\\rm bio})/P_{\\rm planet}$","—"),
+ ("$Q^*$","节流后平衡态气态元素力总量","J"),
+ ("$Q_{\\rm dev}$","法器主动进气量（现场抽气口径）","m³/s"),
+ ("$h$","阈值回差（本 canon 采用连续律，不启用）","J"),
+ ("$M_{\\rm gas,max}$","承受上限对应的气态元素力质量 $=Q_{\\max}/\\varepsilon_g$","kg"),
+]
+
+reg("c_half", "0.5")
+
+
+# ===== v12 终审（task-98）：平衡态/余量/精度/触发条件 =====
+# R1 缩放模型：全速根 (1-c)Qmax；节流根 s*=B(1-c)/(1+B-A-c)
+def _s_star(c):
+    if c >= 0.5:
+        return 1.0-c
+    return 0.8*(1.0-c)/(1.3-c)
+def _s_fix(c):
+    return (0.8-0.3*c)/1.3
+s_star_c5043 = _s_star(c_sink)         # = s0，全速根
+s_star_c04 = _s_star(0.4); s_star_c03 = _s_star(0.3)
+s_fix_c04 = _s_fix(0.4); s_fix_c03 = _s_fix(0.3)
+Q_star_c5043 = s_star_c5043*Q_max
+Q_star_c04 = s_star_c04*Q_max
+Q_star_c03 = s_star_c03*Q_max
+Q_fix_c04 = s_fix_c04*Q_max
+Q_fix_c03 = s_fix_c03*Q_max
+# R4：现状到 A 的余量
+gap_A_J = Q_A-Q_gas
+gap_A_pct = f"{gap_A_J/Q_gas*100:.2f}\\%"
+gap_A_pp = f"{gap_A_J/Q_max*100:.2f}"
+gap_A_ars = sci(gap_A_J/E_ars,3)
+# R3：到 B 的距离（外部注入）
+gap_B_J = Q_B-Q_gas
+gap_B_pct = f"{gap_B_J/Q_gas*100:.3g}\\%"
+gap_B_ars = sci(gap_B_J/E_ars,3)
+# R7：Qmax 用 4 位有效数对齐（Pplanet 4 位 × τ_g 4 位）
+# A2：元素气分压（39 ppm 数密度 → 分压）
+p_e0 = x_e*p_atm
+p_e_max = 2*x_e*p_atm
+# D：压缩气示范规模（相对当前气体通量 P_crystal/eps_g）
+gas_frac_cry = gas_ind/(P_crystal/eps_g)
+# A/B 是“全速口径”的 50%/80%，随 η1、Φ 平移（A3 自曝用）
+eta_span_pct = f"{10.0:.0f}\\%"
+
+reg("c04","0.4"); reg("c03","0.3")
+reg("s_c04", nu(s_star_c04,5)); reg("s_c03", nu(s_star_c03,5))
+reg("Qs_c5043", sci(Q_star_c5043,4)); reg("Qs_c04", sci(Q_star_c04,4)); reg("Qs_c03", sci(Q_star_c03,4))
+reg("s_fix04", nu(s_fix_c04,5)); reg("s_fix03", nu(s_fix_c03,5))
+reg("Qf04", sci(Q_fix_c04,4)); reg("Qf03", sci(Q_fix_c03,4))
+reg("gapA", sci(gap_A_J,3)); reg("gapApct", gap_A_pct); reg("gapApp", gap_A_pp); reg("gapAars", gap_A_ars)
+reg("gapB", sci(gap_B_J,3)); reg("gapBpct", gap_B_pct); reg("gapBars", gap_B_ars)
+reg("pe0", nu(p_e0,3)); reg("pemax", nu(p_e_max,3))
+reg("gasfrac_cry", sci(gas_frac_cry,2))
+reg("cdiff04", f"{abs(s_star_c04-s_fix_c04)*100:.3g}"); reg("cdiff03", f"{abs(s_star_c03-s_fix_c03)*100:.3g}")
+reg("Qs_max", sci(Q_star_hi,4))  # c=0 最大值（沿用 Qstar_hi）
+
+reg("err58", f"{0.5e-2*Q_gas/(Q_A-Q_gas)*100:.0f}\\%")
+reg("eta_shift", f"{10.0:.0f}\\%")
+reg("xp78", "78")
+
+reg("n93", "30"); reg("n93b", "30")
+reg("tnt_kt", f"{TNT_m3/1e3:.3g}")
+
+reg("halfpct", f"{0.5:.1f}\\%")
