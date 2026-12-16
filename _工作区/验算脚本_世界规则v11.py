@@ -254,6 +254,22 @@ def tex_issues(t):
             bad_dollar.append((i, ln.strip()[:110]))
     return bad_code, bad_dollar
 
+def table_orphans(t):
+    """孤儿表格块：连续以 | 开头的行块，若第二行不是分隔行（|---|）则返回 (起始行, 结束行)。1-based。"""
+    lines = t.split('\n')
+    n = len(lines); out = []; i = 0
+    while i < n:
+        if lines[i].startswith('|'):
+            j = i
+            while j < n and lines[j].startswith('|'):
+                j += 1
+            if i + 1 >= j or not re.fullmatch(r'\|[\s:\-|]+\|', lines[i+1].strip()) or '-' not in lines[i+1]:
+                out.append((i+1, j))
+            i = j
+        else:
+            i += 1
+    return out
+
 DOC_CALLS = {}
 
 TRUE=[]
@@ -412,6 +428,18 @@ _inj_dollar = doc_clean.replace('## 9　未定项', '$## 9　未定项', 1)
 _det_dollar = (_inj_dollar != doc_clean and len(tex_issues(_inj_dollar)[1]) > 0)
 print(f"  注入多余 $：{'FAIL(✅检出)' if _det_dollar else 'PASS(❌未检出)'}")
 if not _det_dollar: fail.append("[注入] $ 不配对未被检出")
+
+# ============ 3d. 表格连续性（task-104）：孤儿表格块必须为 0；注入必须检出 ============
+_orph = table_orphans(doc_clean)
+print("\n=== 表格连续性检查（世界规则.md）===")
+print(f"  孤儿表格块：{len(_orph)} 处" + ("" if not _orph else f" 例：{_orph[:5]}"))
+if _orph: fail.append(f"[表格] 孤儿表格块 {len(_orph)} 处（行范围 {_orph[:5]}）")
+# 注入：在 §9.3 第 20/21 行间插空行 → 必须检出为 1 个孤儿块
+_row20 = '| 20 | 恒星是外生给定，未建其演化与轨道稳定性 |'
+_inj_tbl = doc_clean.replace(_row20, _row20 + '\n', 1) if _row20 in doc_clean else doc_clean
+_det_tbl = (_inj_tbl != doc_clean and len(table_orphans(_inj_tbl)) > 0)
+print(f"  注入 §9.3 断表空行：{'FAIL(✅检出)' if _det_tbl else 'PASS(❌未检出)'}")
+if not _det_tbl: fail.append("[注入] §9.3 断表空行未被检出")
 
 # ============ 4. 注入故障：v8 的重复计账 ============
 print("\n=== 注入-检出（v8 重复计账错误：m_destroy 含 P_decay/c²）===")
