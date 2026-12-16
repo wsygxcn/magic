@@ -67,7 +67,7 @@ def load_manifest():
 
 def md_files():
     return sorted(p for p in glob.glob(osp.join(BASE, '**', '*.md'), recursive=True)
-                  if '_工作区' not in p)
+                  if '_工作区' not in p and osp.basename(p) != '分析报告.md')  # 分析报告.md 是只读审计报告（含标记示例），不是文档
 
 RE_INLINE_OK = re.compile(r'<!--AUTO:([a-z_][a-z0-9_]*)-->([^<\n]*)<!--/AUTO-->')
 RE_TOKEN = re.compile(r'<!--AUTO:(?:BLOCK id=([A-Za-z0-9_]+)|([a-z_][a-z0-9_]*))-->|<!--/AUTO(?::BLOCK)?-->')
@@ -226,7 +226,8 @@ def do_write(yes):
         txt = io.open(p, encoding='utf-8').read()
         for r, new in sorted(items, key=lambda x: -x[0]['start']):
             sep = '\n' if r['kind'] == 'block' else ''
-            endsep = '\n' if r['kind'] == 'block' else ''
+            # task-105：块结束后保留一个空行（行 → 空行 → <!--/AUTO:BLOCK-->），避免表格吞掉收尾标记/后续段落
+            endsep = '\n\n' if r['kind'] == 'block' else ''
             txt = txt[:r['start']] + sep + new + endsep + \
                 ('<!--/AUTO:BLOCK-->' if r['kind'] == 'block' else '<!--/AUTO-->') + txt[r['end']:]
         io.open(p, 'w', encoding='utf-8', newline='').write(txt)
